@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# Captures can contain private traffic: never commit them
+logs/pcaps/*
+!logs/pcaps/.gitkeep
+# Local session log (contains account details)
+scratchpad/

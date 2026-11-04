@@ -1,0 +1,2 @@
+label,start_time,end_time,notes
+normal,2025-01-01T10:00:00,2025-01-01T10:05:00,"example row - delete me. Use the times printed by record_session.py"
