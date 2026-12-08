@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<div class="page-title">
+  <h1>Overview</h1>
+  <div class="seg" role="group" aria-label="Time range" id="range-seg">
+    <button class="btn" type="button" data-range="5m" aria-pressed="false">Last 5 min</button>
+    <button class="btn" type="button" data-range="15m" aria-pressed="false">Last 15 min</button>
+    <button class="btn" type="button" data-range="1h" aria-pressed="true">Last hour</button>
+    <button class="btn" type="button" data-range="all" aria-pressed="false">All</button>
+  </div>
+</div>
+
+<section class="grid kpis" aria-label="Key numbers" id="kpis">
+  <div class="card skeleton" data-kpi="total"></div>
+  <div class="card skeleton" data-kpi="minute"></div>
+  <div class="card skeleton" data-kpi="sources"></div>
+</section>
+
+<section class="grid">
+  <div class="card span-8">
+    <header><h2 id="tl-title">Alerts over time</h2><span id="tl-info"></span></header>
+    <div class="chart-box"><canvas id="timeline-chart" role="img" aria-labelledby="tl-title tl-summary"></canvas></div>
+    <p class="sr-only" id="tl-summary"></p>
+  </div>
+  <div class="card span-4">
+    <header><h2>Attack types</h2><span id="mix-info"></span></header>
+    <div id="breakdown"><div class="skeleton">&nbsp;</div></div>
+  </div>
+</section>
+
+<section class="grid">
+  <div class="card span-8">
+    <header><h2>Recent alerts</h2><span class="actions"><button class="btn" type="button" id="clear-alerts">Clear recent alerts</button> <a class="btn" href="{{ url_for('alerts_page') }}">View all alerts</a></span></header>
+    <div id="recent"><div class="skeleton">&nbsp;</div></div>
+  </div>
+  <div class="card span-4" id="detector-card">
+    <header><h2>Rule-based vs ML</h2><span id="det-info"></span></header>
+    <div id="detectors"><div class="skeleton">&nbsp;</div></div>
+    <div id="ml-link"></div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/overview.js') }}"></script>
+{% endblock %}

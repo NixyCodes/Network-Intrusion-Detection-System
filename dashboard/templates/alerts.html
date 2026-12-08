@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Alerts{% endblock %}
+{% block content %}
+<div class="page-title"><h1>Alerts</h1><a class="btn" id="export-link" href="{{ url_for('export_alerts') }}">Export filtered CSV</a></div>
+<section class="card" aria-label="Alert list">
+  <form class="filters" id="filters" role="search">
+    <label>Attack type
+      <select id="f-type"><option value="">All types</option><option value="port_scan">Port scan</option>
+        <option value="syn_flood">SYN flood</option><option value="icmp_flood">ICMP flood</option><option value="other">Other</option></select></label>
+    <label>Detector
+      <select id="f-detector"><option value="">Both</option><option value="rule">Rule-based</option><option value="ml">ML</option></select></label>
+    <label>Source IP
+      <input type="search" id="f-ip" placeholder="e.g. 192.168.56" autocomplete="off" spellcheck="false"></label>
+    <label>Time range
+      <select id="f-range"><option value="5m">Last 5 min</option><option value="15m">Last 15 min</option>
+        <option value="1h">Last hour</option><option value="all">All</option></select></label>
+    <button class="btn" type="button" id="clear-filters">Clear filters</button>
+  </form>
+  <div class="chips" id="chips" aria-label="Active filters"></div>
+  <div class="new-pill" aria-live="polite" id="new-live"></div>
+  <div class="table-wrap">
+    <table id="alerts-table">
+      <caption class="sr-only">Alerts, newest first by default. Times are host local time.</caption>
+      <thead><tr>
+        <th scope="col" aria-sort="none"><button class="sort" type="button" data-sort="time">Time</button></th>
+        <th scope="col" aria-sort="none"><button class="sort" type="button" data-sort="source_ip">Source IP</button></th>
+        <th scope="col" aria-sort="none"><button class="sort" type="button" data-sort="attack_type">Attack type</button></th>
+        <th scope="col" aria-sort="none"><button class="sort" type="button" data-sort="detector">Detector</button></th>
+        <th scope="col" aria-sort="none"><button class="sort" type="button" data-sort="observed">Observed vs threshold</button></th>
+        <th scope="col" aria-sort="none"><button class="sort" type="button" data-sort="severity">Severity</button>
+          <span class="info" id="sev-info"></span></th>
+      </tr></thead>
+      <tbody id="alerts-body"></tbody>
+    </table>
+  </div>
+  <div id="alerts-empty"></div>
+  <nav class="pager" aria-label="Pagination">
+    <button class="btn" type="button" id="prev">Previous</button>
+    <span id="page-info" class="muted"></span>
+    <button class="btn" type="button" id="next">Next</button>
+  </nav>
+</section>
+
+<div class="backdrop" id="backdrop" hidden></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
+  <div class="page-title"><h2 id="drawer-title">Alert details</h2><button class="btn" type="button" id="drawer-close">Close</button></div>
+  <div id="drawer-body"></div>
+</aside>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/alerts.js') }}"></script>{% endblock %}

@@ -180,6 +180,12 @@ class Flow:
     ack_count: int = 0
     fin_fwd: bool = False
     fin_bwd: bool = False
+    # Direction details used to derive NSL-KDD connection flags (S0, REJ, SF ...)
+    syn_fwd: int = 0       # SYN packets sent by the initiator
+    syn_bwd: int = 0       # SYN packets sent by the responder (i.e. SYN/ACK)
+    rst_fwd: bool = False
+    rst_bwd: bool = False
+    icmp_type: Optional[int] = None   # ICMP type of the first packet
 
     @property
     def duration(self) -> float:
@@ -248,6 +254,7 @@ class FlowTracker:
             if flow is None:
                 flow = Flow(key, r.proto, r.src_ip, r.dst_ip,
                             r.src_port or 0, r.dst_port or 0, r.timestamp, r.timestamp)
+                flow.icmp_type = r.icmp_type
                 self._flows[key] = flow
 
             forward = (r.src_ip == flow.src_ip and (r.src_port or 0) == flow.src_port)
@@ -265,6 +272,16 @@ class FlowTracker:
                 flow.fin_count += "F" in f
                 flow.rst_count += "R" in f
                 flow.ack_count += "A" in f
+                if "S" in f:
+                    if forward:
+                        flow.syn_fwd += 1
+                    else:
+                        flow.syn_bwd += 1
+                if "R" in f:
+                    if forward:
+                        flow.rst_fwd = True
+                    else:
+                        flow.rst_bwd = True
                 if "F" in f:
                     if forward:
                         flow.fin_fwd = True

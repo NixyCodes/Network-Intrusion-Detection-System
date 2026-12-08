@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}ML comparison{% endblock %}
+{% block content %}
+<div class="page-title"><h1>ML model comparison</h1></div>
+<div id="models-root"><div class="card skeleton" style="height:160px"></div></div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/models.js') }}"></script>
+{% endblock %}

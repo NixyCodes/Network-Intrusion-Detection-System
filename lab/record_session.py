@@ -60,7 +60,7 @@ def main(argv=None) -> int:
     if n == 0:
         print("WARNING: nothing captured. Check the interface (lab/SETUP.md, Troubleshooting).")
     print("\nREMINDER: add a row to lab/labels_template.csv by hand:")
-    print(f"  {label},{start.isoformat(timespec='seconds')},{end.isoformat(timespec='seconds')},<notes>")
+    print(f"  {label},{start.isoformat(timespec='seconds')},{end.isoformat(timespec='seconds')},<attacker src_ip>,<notes>")
     return 0
 
 

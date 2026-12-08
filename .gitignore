@@ -7,3 +7,7 @@ logs/pcaps/*
 !logs/pcaps/.gitkeep
 # Local session log (contains account details)
 scratchpad/
+logs/*.csv
+logs/thresholds.json
+logs/alerts.csv.bak.*
+logs/alerts_cleared_at

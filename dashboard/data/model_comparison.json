@@ -1,0 +1,33 @@
+{
+  "source": "Network_Intrusion_Detection_Model_Selection.docx and actual_ml/README.md",
+  "dataset": "NSL-KDD (train on KDDTrain+, test on KDDTest+)",
+  "task": "Binary: normal vs attack",
+  "selected": "xgboost",
+  "models": [
+    {"id": "xgboost", "name": "XGBoost", "features": "live16", "feature_label": "16 live features",
+     "val_accuracy": 0.998, "test_accuracy": 0.818, "precision": 0.962, "recall": 0.708, "f1": 0.816,
+     "roc_auc": 0.968, "inference_ms": 0.026,
+     "remark": "Selected. Best ranking quality (ROC-AUC) and fast enough for live traffic."},
+    {"id": "random_forest", "name": "Random Forest", "features": "live16", "feature_label": "16 live features",
+     "val_accuracy": 0.997, "test_accuracy": 0.816, "precision": 0.967, "recall": 0.700, "f1": 0.812,
+     "roc_auc": 0.963, "inference_ms": 0.048,
+     "remark": "Almost the same accuracy, but about 2x slower per flow and a larger model."},
+    {"id": "decision_tree", "name": "Decision Tree", "features": "live16", "feature_label": "16 live features",
+     "val_accuracy": 0.998, "test_accuracy": 0.818, "precision": 0.964, "recall": 0.698, "f1": 0.818,
+     "roc_auc": 0.843, "inference_ms": 0.003,
+     "remark": "Fastest and equal accuracy, but its attack-probability ranking is clearly weaker (ROC-AUC 0.843)."},
+    {"id": "xgboost_full41", "name": "XGBoost (all 41 features)", "features": "full41", "feature_label": "41 features, reference only",
+     "val_accuracy": 0.999, "test_accuracy": 0.795, "precision": 0.969, "recall": 0.661, "f1": 0.786,
+     "roc_auc": null, "inference_ms": 0.017,
+     "remark": "Not usable live: many of the 41 features need payload inspection. Test recall falls to 0.66."}
+  ],
+  "deployed": {"model": "XGBoost, refit on the full training file", "accuracy": 0.827, "precision": 0.965,
+               "recall": 0.722, "f1": 0.826, "false_positive_rate": 0.035, "roc_auc": 0.971},
+  "reasons": [
+    {"title": "Performance", "text": "Ties for the highest accuracy (99.8% validation, 81.8% test) and has the best ROC-AUC of the three live models (0.968). Precision is about 96%, so false alarms stay low."},
+    {"title": "Speed", "text": "About 0.026 ms per flow, roughly 2x faster than Random Forest. Fast enough for real-time capture on modest hardware."},
+    {"title": "Deployability", "text": "Uses only 16 features that can be computed from packet headers and short time windows. The 41-feature model cannot run live."},
+    {"title": "Robustness", "text": "Built-in regularisation and native handling of mixed categorical and numeric features, with a small model size compared with a forest."}
+  ],
+  "multiclass": "A separate multiclass model (normal, DoS, Probe, R2L, U2R) uses Random Forest, chosen for the best balance across classes at about 0.05 ms per flow."
+}

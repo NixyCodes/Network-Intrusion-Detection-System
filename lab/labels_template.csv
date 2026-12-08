@@ -1,2 +1,2 @@
-label,start_time,end_time,notes
-normal,2025-01-01T10:00:00,2025-01-01T10:05:00,"example row - delete me. Use the times printed by record_session.py"
+label,start_time,end_time,src_ip,notes
+normal,2025-01-01T10:00:00,2025-01-01T10:05:00,,"example row - delete me. src_ip REQUIRED for attack runs"

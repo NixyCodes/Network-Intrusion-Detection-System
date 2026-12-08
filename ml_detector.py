@@ -1,0 +1,156 @@
+"""ML detector: classifies finished flows with the trained NSL-KDD model (actual_ml/).
+
+Pipeline: PacketRecord -> FlowTracker -> KddFeatureExtractor -> binary XGBoost
+(attack / normal) -> multiclass Random Forest (DoS / Probe / R2L / U2R) to name it.
+
+    det = MLDetector()
+    for rec in read_pcap("x.pcap"):
+        for alert in det.process_record(rec):
+            ...                       # shared alert format, detector == "ml"
+    for alert in det.flush():         # end of pcap: expire remaining flows
+        ...
+
+Alerts are raised when a flow finishes (RST, FIN/FIN, or 30 s idle), so ML alerts
+lag the rule engine by up to the idle timeout. The alert timestamp is packet time.
+Detection only; nothing is blocked or sent.
+"""
+from __future__ import annotations
+
+import json
+import os
+from typing import Dict, List, Optional, Tuple
+
+from capture.flow_tracker import Flow, FlowTracker
+from capture.kdd_features import KddFeatureExtractor
+from capture.packet_record import PacketRecord
+from config import DEFAULT_CONFIG
+
+MODEL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "actual_ml", "models")
+DEFAULT_PROB_THRESHOLD = 0.5
+
+# Dashboard attack type for a flagged flow. The multiclass label (DoS/Probe/R2L/U2R)
+# does not map cleanly onto the rule engine's types (a SYN scan often looks like DoS to
+# a model trained on NSL-KDD), so protocol and window features decide first:
+#   ICMP -> icmp_flood;  TCP/UDP hitting many different services -> port_scan;
+#   otherwise DoS -> syn_flood.  Anything else is reported as "ml_anomaly".
+PORT_SCAN_DIFF_SRV = 0.5
+
+
+def attack_type_for(label: str, row: dict) -> str:
+    if row["protocol_type"] == "icmp":
+        return "icmp_flood"
+    if label == "Probe" or row["diff_srv_rate"] >= PORT_SCAN_DIFF_SRV:
+        return "port_scan"
+    if label == "DoS":
+        return "syn_flood"
+    return "ml_anomaly"
+
+
+# A flow the binary model flags but the multiclass model calls "normal" is only
+# reported when the binary model is this confident.
+DISAGREE_MIN_PROB = 0.9
+
+
+class MLDetector:
+    def __init__(self, model_dir: str = MODEL_DIR,
+                 idle_timeout: float = DEFAULT_CONFIG.flow_idle_timeout,
+                 prob_threshold: float = DEFAULT_PROB_THRESHOLD,
+                 cooldown_seconds: float = 10.0,
+                 report_unclassified: bool = False) -> None:
+        try:
+            import joblib
+            import pandas as pd
+        except ImportError as e:  # pragma: no cover
+            raise RuntimeError("ML detection needs: pip install -r requirements.txt") from e
+        self._pd = pd
+        with open(os.path.join(model_dir, "model_meta.json")) as fh:
+            self.meta = json.load(fh)
+        self.features: List[str] = self.meta["features"]
+        self.labels: List[str] = self.meta.get("multiclass_labels", [])
+        self.binary = joblib.load(os.path.join(model_dir, "ids_binary_model.joblib"))
+        mc = os.path.join(model_dir, "ids_multiclass_model.joblib")
+        self.multiclass = joblib.load(mc) if os.path.exists(mc) else None
+        self.prob_threshold = prob_threshold
+        # Flows the model flags but that match none of port_scan / syn_flood / icmp_flood
+        # are "ml_anomaly". They are noisy on loopback (the sensor also sees the dashboard's
+        # own traffic and kernel replies), so they are dropped unless asked for.
+        self.report_unclassified = report_unclassified
+        self.cooldown_seconds = cooldown_seconds
+        self.extractor = KddFeatureExtractor()
+        self.flows = FlowTracker(idle_timeout)
+        self._pending: List[Flow] = []
+        self.flows.on_expire(self._pending.append)
+        self._last_alert: Dict[Tuple[str, str], float] = {}
+
+    def process_record(self, rec: PacketRecord) -> List[dict]:
+        if rec.proto == "ICMP":
+            # The flow tracker merges all pings between two hosts into ONE flow, but NSL-KDD
+            # (and a ping flood) is many connections: count each echo request as its own.
+            # Replies are ignored so the responder is not blamed for answering.
+            if rec.icmp_type == 8:
+                f = Flow(("ICMP", rec.src_ip, rec.dst_ip, rec.timestamp), "ICMP", rec.src_ip,
+                         rec.dst_ip, 0, 0, rec.timestamp, rec.timestamp)
+                f.fwd_packets, f.fwd_bytes, f.icmp_type = 1, rec.length, 8
+                self._pending.append(f)
+        else:
+            self.flows.update(rec)
+        return self._drain()
+
+    def flush(self) -> List[dict]:
+        """Expire every open flow (call at the end of a pcap)."""
+        self.flows.flush()
+        return self._drain()
+
+    def reset(self) -> None:
+        self.flows = FlowTracker(self.flows.idle_timeout)
+        self._pending = []
+        self.flows.on_expire(self._pending.append)
+        self.extractor = KddFeatureExtractor()
+        self._last_alert.clear()
+
+    def _drain(self) -> List[dict]:
+        if not self._pending:
+            return []
+        done, self._pending[:] = list(self._pending), []
+        rows, kept = [], []
+        for flow in done:
+            row = self.extractor.features(flow)
+            if row is not None:
+                rows.append(row)
+                kept.append(flow)
+        if not rows:
+            return []
+        df = self._pd.DataFrame(rows)[self.features]
+        probs = self.binary.predict_proba(df)[:, 1]
+        hits = [i for i, p in enumerate(probs) if p >= self.prob_threshold]
+        if not hits:
+            return []
+        names = (self.multiclass.predict(df.iloc[hits]) if self.multiclass is not None
+                 else [None] * len(hits))
+        alerts = []
+        for i, name in zip(hits, names):
+            flow = kept[i]
+            if isinstance(name, int) or str(name).isdigit():
+                name = self.labels[int(name)]
+            if str(name) == "normal" and probs[i] < DISAGREE_MIN_PROB:
+                continue
+            attack = attack_type_for(str(name), rows[i])
+            if attack == "ml_anomaly" and not self.report_unclassified:
+                continue
+            key = (flow.src_ip, attack)
+            ts = flow.last_seen
+            last = self._last_alert.get(key)
+            if last is not None and ts - last < self.cooldown_seconds:
+                continue
+            self._last_alert[key] = ts
+            alerts.append({
+                "timestamp": ts,
+                "source_ip": flow.src_ip,
+                "attack_type": attack,
+                "detector": "ml",
+                "observed_value": round(float(probs[i]), 4),   # attack probability
+                "threshold": self.prob_threshold,
+                "window_sec": None,
+                "ml_label": str(name),
+            })
+        return alerts
